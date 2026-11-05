@@ -67,7 +67,7 @@ they mature and Readiness becomes as live as Sleep. Example on 6 days of history
 
 ```
 Readiness Score … history 6 day(s)  ⚠ baselines still maturing (<14d) — provisional
-  inputs: HRV 111/92ms  RHR 34/35.6bpm  recovery 3.17h  tempΔ +0.23°C
+  inputs: HRV 80/65ms  RHR 55/54bpm  recovery 3.0h  tempΔ +0.2°C
   Resting Heart Rate Score   17%  100  17.0 ~baseline-cold
   HRV Balance Score          15%   82  12.4 ~baseline-cold
   …

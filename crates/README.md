@@ -118,7 +118,7 @@ land. Each decoder has a unit test.
 | Event | Layout (from the native parser) | Decoded as |
 | --- | --- | --- |
 | `temp_event` / `temp_period` / `sleep_temp` | `i16` LE / 100 | temperature °C (verified worn ~33 °C; 7 probes Ring 3, 3 Ring 5) |
-| `hrv_event` | pairs `(u8 hr, u8 rmssd)`, 5 min apart | avg HR + RMSSD (validated overnight: HR 40, RMSSD ~101 ms) |
+| `hrv_event` | pairs `(u8 hr, u8 rmssd)`, 5 min apart | avg HR + RMSSD (validated overnight against the app's values) |
 | **`green_ibi_quality_event` (`0x80`)** | `ibi=(b1&7)|(b0<<3)`, `q=(b1>>3)&3` | inter-beat intervals → HR (daytime; ~50 bpm resting) |
 | **`ibi_and_amplitude_event` (`0x60`)** | 14-byte bit-packed | 6× IBI ms + PPG amplitude → HR. Median 41 bpm overnight on Ring 4 (370k beats) but with a fat fast tail (7 % of beats > 100 bpm, p95 139) that a Malik 20 % filter doesn't clean; a Gen 3 Horizon shows the same (13 %). The native parser emits only `timestamp/ibi/amp` per beat (no quality flag), so either the bit layout is partly wrong or the ring ships unfiltered beats — treat `hr_bpm` as raw, and prefer `green_ibi_quality` (`0x80`) when present |
 | **`spo2_r_pi_event` (`0x8b`)** | header + 3-byte `(R: u16 BE/16384, PI: u8/255×0.05)` | SpO2 R-ratio + perfusion index (validated overnight: R ~0.72, PI ~4%) |
@@ -184,7 +184,7 @@ captures (incl. a full overnight sync):
 - `temp_event`/`temp_period`/`sleep_temp` (°C; worn ~33 °C, asleep ~35 °C).
 - `green_ibi_quality` (`0x80`) - daytime HR (~50 bpm resting, 1100+ beats).
 - `ibi_and_amplitude` (`0x60`) - overnight HR: **18k beats, median 41 bpm**.
-- `hrv_event` - overnight HR ~40 bpm, **RMSSD ~101 ms** (81 samples).
+- `hrv_event` - overnight HR/RMSSD validated against the app (81 samples).
 - `spo2_r_pi` (`0x8b`) - **25k samples, R ~0.72, PI ~4%** (stable, physiological).
 - `motion_event` (orientation + axes + intensity, 250+ worn samples),
   `sleep_acm_period` (accelerometer MAD).

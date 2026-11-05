@@ -181,7 +181,7 @@ On-finger realtime/listener follow-up:
 - After `SetAuthKey`, the advertised name changed to generic `Oura Ring Gen3`.
 - Capabilities response reports two pages; both page 0 and page 1 were captured.
 - Product info uses both legacy and newer offsets. The primary hardware ID is
-  `BLB_03`; serial is `XXXXXXXXXXXXXX` (real serial scrubbed; see `local/device-identifiers.md`).
+  `BLB_03`; serial is `XXXXXXXXXXXXXX` (see `local/device-identifiers.md`).
 - `0x01` and `0x02` still produce no response, matching ringverse.
 - The local runner decodes upstream enum names for auth results, feature
   mode/state/subscription, feature set/latest results, DFU status, firmware
@@ -211,7 +211,7 @@ Authenticated event fetch returned event tags `0x41` and `0x43` before the
 | Tag | Meaning | Horizon payload notes |
 | --- | --- | --- |
 | `0x41` | Ring start | Included firmware/API bytes and boot metadata. |
-| `0x43` | Debug event | ASCII debug strings were observed, including `git;ca22327`, `SNH;XXXX`, and `SNL;XXXXXXXXXX` (serial fragments scrubbed). |
+| `0x43` | Debug event | ASCII debug strings were observed, including `git;ca22327`, `SNH;XXXX`, and `SNL;XXXXXXXXXX`. |
 
 ## Coverage Matrix
 

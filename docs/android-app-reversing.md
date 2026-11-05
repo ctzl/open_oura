@@ -135,14 +135,14 @@ during a fresh onboarding flow.
 
 On a rooted Android phone the official app database can be inspected directly.
 The Oura package may live in a secondary Android user/profile, not necessarily
-`/data/data`; on the local Pixel 8 it was under Android user `10`:
+`/data/data`; on the local rooted device it was under Android user `10`:
 
 ```bash
 adb devices -l
 adb shell 'su -c id'
 adb shell 'pm list users'
 adb shell 'pm list packages | grep oura'
-python3 tools/android_oura_key_extract.py --serial 50380B2617647259
+python3 tools/android_oura_key_extract.py --serial 50380B2600000001
 ```
 
 The helper pulls the app log and `assa-store.realm` into `captures/android/`
@@ -153,12 +153,12 @@ writes `captures/android/oura-android-auth.key`; otherwise it writes binary
 candidates to `captures/android/oura-android-auth-candidates.txt` for BLE
 nonce/auth verification.
 
-### Local Pixel 8 result, 2026-07-01
+### Local rooted-device result, 2026-07-01
 
 The official app data was present at:
 
 - `/data/user/10/com.ouraring.oura`
-- Realm: `/data/user/10/com.ouraring.oura/files/oura/55775a50-c3fd-40f5-ba14-0a5eb68e7756/assa-store.realm`
+- Realm: `/data/user/10/com.ouraring.oura/files/oura/55555555-6666-4777-8888-999999999999/assa-store.realm`
 
 The first pull only contained account metadata, not a local paired ring config:
 
@@ -176,9 +176,9 @@ After restoring phone internet, factory-resetting the ring from the Mac, and
 onboarding it in the official Android app, the app reached local ring
 configuration:
 
-- Serial: `50380B2617647259`
+- Serial: `50380B2600000001`
 - Hardware type reported by the scanner: `COOPER`
-- Bond address: `59:27:76:8D:59:13`
+- Bond address: `11:22:33:44:55:66`
 - App-level MAC/private identifier in logs: `C9BCA25DAC56`
 - Log state: `AUTHENTICATING -> CHECK_CAPABILITIES -> APP_LEVEL_AUTHENTICATING`
 - Launcher state: `hasRingConfiguration: true`
@@ -188,7 +188,7 @@ A post-onboarding backup was saved locally as
 pull from 2026-07-02 opened cleanly with Realm JS and exposed two
 `DbRingConfiguration` rows. The active Ring 5 row was identified by:
 
-- `serial_number = 50380B2617647259`
+- `serial_number = 50380B2600000001`
 - `mac_address = C9BCA25DAC56`
 - `android_ble_identifier = 5927768D5913`
 - `auth_key` length: 16 bytes
@@ -207,7 +207,7 @@ cd /tmp/openoura-realm-read
 npm install realm@20
 /Users/thomas/work/open_oura/tools/extract_oura_realm_key.js \
   /Users/thomas/work/open_oura/captures/android/current/assa-store.realm \
-  50380B2617647259 \
+  50380B2600000001 \
   /Users/thomas/work/open_oura/captures/android/oura-android-auth.key
 ```
 
@@ -260,7 +260,7 @@ remaining blocker is Mac BLE connection reliability, not key extraction.
 To refresh the pulled Android artifacts, rerun:
 
 ```bash
-python3 tools/android_oura_key_extract.py --serial 50380B2617647259 \
+python3 tools/android_oura_key_extract.py --serial 50380B2600000001 \
   --key-out captures/android/oura-android-auth.key
 cargo run -p oura-cli -- --key-file captures/android/oura-android-auth.key info
 ```

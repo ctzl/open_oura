@@ -129,7 +129,7 @@ mod tests {
     #[test]
     fn parses_serial() {
         let p = Packet::parse(&hex::decode("191100585858585858585858585858").unwrap()).unwrap();
-        // status 0x00 then ASCII "XXXXXXXXXXXX" (real serial scrubbed; see local/device-identifiers.md)
+        // status 0x00 then ASCII "XXXXXXXXXXXX" (see local/device-identifiers.md for the device serial)
         assert_eq!(parse_product_ascii(&p).as_deref(), Some("XXXXXXXXXXXX"));
     }
 }
