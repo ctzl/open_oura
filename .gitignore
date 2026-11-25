@@ -115,6 +115,8 @@ nssa_cache.json
 *.skel.pkl
 # persisted dashboard summary cache (regenerable; written by oura-cli dashboard)
 summary_cache.*.json
+# activity-model skeleton caches (regenerable; filenames carry the ring serial)
+activity.rs.*.skel.json
 
 oura.db-shm
 oura.db-wal
