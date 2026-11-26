@@ -938,9 +938,9 @@ mod tests {
         let mock = MockTransport::new();
         mock.on("2f012b", &["2f102c0e2d6a0a08c99b4365f458e6e97382"]);
         // The encrypted authenticate request for this key+nonce, then success.
-        mock.on("2f112da38a8772d3acb6db5c2b516dd56987c8", &["2f022e00"]);
+        mock.on("2f112d640cda04ea21d3a223a7764216264fd3", &["2f022e00"]);
         let client = OuraClient::new(mock).with_quiet(Duration::from_millis(20));
-        let key: [u8; 16] = hex::decode("4431967d8bacc2659743142b68391d9a")
+        let key: [u8; 16] = hex::decode("00112233445566778899aabbccddeeff")
             .unwrap()
             .try_into()
             .unwrap();

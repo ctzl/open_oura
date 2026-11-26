@@ -158,7 +158,7 @@ nonce/auth verification.
 The official app data was present at:
 
 - `/data/user/10/com.ouraring.oura`
-- Realm: `/data/user/10/com.ouraring.oura/files/oura/55555555-6666-4777-8888-999999999999/assa-store.realm`
+- Realm: `/data/user/10/com.ouraring.oura/files/oura/11111111-2222-4333-8444-555555555555/assa-store.realm`
 
 The first pull only contained account metadata, not a local paired ring config:
 
@@ -179,7 +179,7 @@ configuration:
 - Serial: `50380B2600000001`
 - Hardware type reported by the scanner: `COOPER`
 - Bond address: `11:22:33:44:55:66`
-- App-level MAC/private identifier in logs: `C9BCA25DAC56`
+- App-level MAC/private identifier in logs: `AABBCCDDEEFF`
 - Log state: `AUTHENTICATING -> CHECK_CAPABILITIES -> APP_LEVEL_AUTHENTICATING`
 - Launcher state: `hasRingConfiguration: true`
 
@@ -189,8 +189,8 @@ pull from 2026-07-02 opened cleanly with Realm JS and exposed two
 `DbRingConfiguration` rows. The active Ring 5 row was identified by:
 
 - `serial_number = 50380B2600000001`
-- `mac_address = C9BCA25DAC56`
-- `android_ble_identifier = 5927768D5913`
+- `mac_address = AABBCCDDEEFF`
+- `android_ble_identifier = 112233445566`
 - `auth_key` length: 16 bytes
 
 That active row's auth key was written to
@@ -198,17 +198,17 @@ That active row's auth key was written to
 printed in logs/docs. Mac-side verification is still blocked: after disabling
 Android Bluetooth, the Ring 5 advertised strongly to the Mac around `-59 dBm`,
 but CoreBluetooth timed out connecting to
-`65C8DB8E-A76D-3273-F46E-91B425558B6D`.
+`22222222-3333-4444-8555-666666666666`.
 
 Reproducible direct extraction from a pulled Realm file:
 
 ```bash
 cd /tmp/openoura-realm-read
 npm install realm@20
-/Users/thomas/work/open_oura/tools/extract_oura_realm_key.js \
-  /Users/thomas/work/open_oura/captures/android/current/assa-store.realm \
+$HOME/work/open_oura/tools/extract_oura_realm_key.js \
+  $HOME/work/open_oura/captures/android/current/assa-store.realm \
   50380B2600000001 \
-  /Users/thomas/work/open_oura/captures/android/oura-android-auth.key
+  $HOME/work/open_oura/captures/android/oura-android-auth.key
 ```
 
 The official app ANR observed after onboarding was not an APK mismatch. The ANR

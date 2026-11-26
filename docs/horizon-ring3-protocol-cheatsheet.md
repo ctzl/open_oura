@@ -48,7 +48,7 @@ Auth is session-scoped. Run it after connecting when a command returns
 Local test key generated and stored in ignored
 `captures/horizon-ring3-auth-key.hex`:
 
-- `4431967d8bacc2659743142b68391d9a`
+- `00112233445566778899aabbccddeeff`
 
 Do not commit auth keys.
 

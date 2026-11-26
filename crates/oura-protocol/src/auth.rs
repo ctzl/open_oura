@@ -67,11 +67,11 @@ mod tests {
     #[test]
     fn known_answer_vector() {
         // Verified against the Python reference (AES/ECB/PKCS5) used in tools/.
-        let key = hex::decode("4431967d8bacc2659743142b68391d9a").unwrap();
+        let key = hex::decode("00112233445566778899aabbccddeeff").unwrap();
         let key: [u8; 16] = key.try_into().unwrap();
         let nonce = hex::decode("0e2d6a0a08c99b4365f458e6e97382").unwrap();
         assert_eq!(nonce.len(), 15);
         let out = encrypt_nonce(&key, &nonce);
-        assert_eq!(hex::encode(out), "a38a8772d3acb6db5c2b516dd56987c8");
+        assert_eq!(hex::encode(out), "640cda04ea21d3a223a7764216264fd3");
     }
 }
