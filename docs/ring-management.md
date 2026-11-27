@@ -17,7 +17,7 @@ able to browse either ring's history from the same dashboard.
 | role | serial | public MAC | fw | notes |
 |---|---|---|---|---|
 | banned ring | `40160B2500000002` | `AA:BB:CC:00:00:01` | 2.12.3 | already in `oura.db` (973k events) |
-| daily ring | `40160B2500000001` | `AA:BB:CC:00:00:02` | 2.12.13 | `enforcement_status: unlocked`; not yet synced |
+| second ring | `40160B2500000001` | `AA:BB:CC:00:00:02` | 2.12.13 | `enforcement_status: unlocked`; not yet synced |
 
 *Update 2026-11-26:* both rings are registered and synced into the shared
 `oura.db` (`oura rings` lists them with per-serial event counts); the event
@@ -172,7 +172,7 @@ under the single existing serial.
 - Unit: registry upsert + default naming; `build_summary` with serial filter
   returns byte-identical output to today's single-ring result for the banned
   ring (regression guard).
-- Fixture: import a small slice of the daily ring (it has no local data yet —
+- Fixture: import a small slice of the second ring (it has no local data yet —
   first sync will create it) or synthesize a second serial in a test DB. *Now
   moot:* the second ring is synced for real, so the two-serial fixture is just
   the live DB.
@@ -185,7 +185,7 @@ under the single existing serial.
 1. `rings` table + auto-register + `oura rings` / `oura ring-name` (open_oura).
 2. `serial` param through `build_summary` + all queries + cache keys (open_health).
 3. `/api/rings` + switcher + rename UI (open_health dashboard).
-4. Sync the daily ring once, verify its panels end to end.
+4. Sync the second ring once, verify its panels end to end.
 
 *Status 2026-11-26:* all four landed, in this order, plus the `/ring`
 diagnostics page. Step 1's unit tests are the `oura-store` registry tests named
