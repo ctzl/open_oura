@@ -3,7 +3,7 @@
 > This path uses **no model file** — just the small calibration constants below
 > (read from the decompiled app). Unlike the activity/sleep/CVA runners, it needs
 > none of Oura's proprietary `.pt` models (which are never committed — see
-> [`docs/model-runners.md`](https://github.com/Th0rgal/open_health/blob/main/docs/model-runners.md) in open_health).
+> [`docs/model-assets.md`](model-assets.md)).
 
 The ring's **`spo2_r_pi_event`** (tag `0x8b`) carries, per sample, an `r`
 (ratio-of-ratios) and a perfusion index (`pi`) — **not** an SpO2 percentage. Two
@@ -34,8 +34,28 @@ selected by ring hardware type:
 in-app PI threshold. The daily value is clamped to integer **85–100**.
 
 **Ring 5 caveat:** its exact hardware→coefficient mapping isn't pinned down in the
-decompiled app (v7.18 predates Ring 5 in that table); the two sets differ by <1% on
+decompiled app (the capture in `docs/android-app-reversing.md` is manifest 7.15.0,
+which predates Ring 5 in that table); the two sets differ by <1% on
 our data, so the result is robust either way. Default is gen4/oreo.
+
+## The quadratic, ported in Rust
+
+The polynomial itself is ported in this repo — `crates/oura-analysis/src/ported/spo2.rs`,
+`spo2_simple(r, a, b, c)` = `a + b·r + c·r²` under ecore's own clamp `[0, 120]`
+(`spo2_simple_calculate @ 0x22ad50`; tracked in `docs/algorithms/README.md`). That
+signature is **constant-first**, so the gen4/oreo row above is called as:
+
+```rust
+spo2_simple(r, 105.2, -5.1, -13.4).clamp(85.0, 100.0)
+```
+
+The `85–100` clamp is the app's, applied by the caller — the ported function keeps
+ecore's wider `[0, 120]`. Nothing in this repo calls it (`oura-cli` has no summary
+pipeline); in the sibling [`open_health`](https://github.com/Th0rgal/open_health)
+dashboard the same call is folded into the Rust summary as `spo2_pct`
+(`crates/oura-summary/src/lib.rs`, since commit `4373a47`), feeding its per-night SpO2
+lane, `spo2_mean`/`spo2_min`, sub-90% episodes and the perfusion-index keys. Here the
+standalone runner below is the path we actually use.
 
 ## Running it
 
@@ -43,6 +63,7 @@ our data, so the result is robust either way. Default is gen4/oreo.
 python tools/run_spo2.py [DB] [--hw gen4|cooper] [--night]
 ```
 
-One night (26 492 samples, `--night`): mean **93.4%**, median 93%, p5 90%, min 85%
-(clamp floor); ~5% of samples <90%. (A crude generic `110−25·r` gives ~91%, which is
+On a representative night the distribution is **centred in the low 90s** (mean and
+median a few points above 90), with **a few percent of samples below 90%** and a
+floor pinned at the 85% clamp. (A crude generic `110−25·r` gives ~91%, which is
 wrong — use the calibrated quadratic.)

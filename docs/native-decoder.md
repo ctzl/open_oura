@@ -35,6 +35,34 @@ The `.so`, the Ghidra project, and the decompiled C are RE work products kept lo
   decoding real captures to coherent resting heart rate (~52 bpm). This means heart
   rate is recoverable even when the daytime-HR feature is off.
 
+## Partial and unvalidated ports
+
+Not every port is equally trustworthy, and the decoder says so in its own output.
+Check `decoded_json`'s `_status` before using a field:
+
+- **`"_status": "unvalidated"`** - the byte layout is a direct port of a named
+  parser, but that event type has never appeared in one of our syncs, so the field
+  *mapping* has no real-bytes confirmation (`sleep_summary_1..4` `0x49/0x4c/0x4f/0x58`,
+  `aohr_event` `0x86`, `ambient_event` `0x84`, Atlas `0x87`/`0x88`). The per-tag
+  list, with how to trigger each one, is
+  [`algorithms/unvalidated-events.md`](algorithms/unvalidated-events.md).
+- **`"_status": "part1_raw"`** - `real_steps_features_1/2` (`0x7e`/`0x7f`) are a
+  *pair*: each event carries 14 bit-packed bytes of one gait window, and a complete
+  feature row needs both halves combined into 27 quantized columns (feature_2's last
+  byte supplies the carry bits of the `<<1` fields), then `steps_motion_decoder`.
+  `decode_real_steps` deliberately stops at part-1's raw fields; the pairing lives in
+  `tools/run_activity_model.py` (`unpack27`). Both tags do arrive in volume in our
+  captures - the gap is the model-side pairing, not the capture.
+- **`"_status": "inferred"`** - `user_information` (`0x5c`, age/weight/sex/height) is
+  **not** from the `.so`: it has no named parser, so the field meanings were derived
+  from the inputs ecore's own metabolic functions take. Provenance is in the fn doc.
+
+Anything not listed above is either confirmed against captured bytes or flagged as
+best-effort in [`crates/README.md`](../crates/README.md)'s status table — e.g. the
+`activity_information` (`0x50`) MET scale is a faithful port of the decompile but has
+no per-event ground truth, and `spo2_event` (`0x6f`) has never been emitted by the
+rings we sync.
+
 ## Workflow for adding a decoder
 
 1. Read the relevant `parse_api_*` in the decompiled C.

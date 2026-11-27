@@ -58,35 +58,45 @@ commands:
 ## Event-drain loop
 
 ```
-cursor = store.get_next_event_to_sync()        # deciseconds (100 ms units)
+cursor = store.cursor(serial)                  # nextEventToSync, deciseconds (100 ms units)
 loop:
     send DataFlush 28 01 00                    # releases buffered events
     if extended_supported:
-        summary = ExtGetEvent(start_ms = cursor*100, max_events = 65535, buffer = NORMAL)
+        summary = ExtGetEvent(start_ms = cursor*100, max_events = 4096, buffer = NORMAL)
     else:
         summary = GetEvent(start_deciseconds = cursor, max_events = 255, flags = -1)
-    decode + persist every event frame from every notification
+    # frames: walk every `tag|len|payload` in the notification; on the extended path
+    # the events ride in one `0x2f`/sub-op `0x43` bundle of
+    # `control | tag | ext_len | timestamp-varint | body` records
+    # realtime (`0x06`) frames arriving on the same channel are not history -
+    # only event tags enter the batch
+    decode every event frame
     if any event was observed:
-        cursor = max(event.timestamp) + 1
-        store.set_next_event_to_sync(cursor)    # incremental-sync bookmark
-        # The official app then sends GetEvent(cursor, max_events=0) ("ack-fetch").
-        # oura-link does not: GetEvent is already cursor-addressed, and on
-        # Horizon 3.4.3 that ack-fetch holds the next 255 events for ~2 minutes
-        # (then we used to throw the stream away and fetch it again).
-    if summary.bytes_left > 0:                   # ring has more data
+        new_cursor = max(event.timestamp) + 1
+    # events + the advanced cursor commit in ONE transaction, so an interrupted
+    # sync resumes instead of replaying: store.commit_batch(serial, events, new_cursor)
+    if summary.bytes_left > 0:                  # ring has more data
         repeat
     else:
         done
+# after the drain, the final cursor is written with store.set_cursor(serial, cursor)
 ```
 
-The ring reports `bytes_left` in the `0x11` / `0x42` confirmation packet; loop
-until it reaches 0. Ring 5 can concatenate multiple `tag|len|payload` event
-frames into one BLE notification on legacy sync, and returns length-prefixed
-bundled events on extended sync. The parser must walk the whole notification or
-bundle. The persisted cursor (`nextEventToSync`) makes sync incremental.
+The official app checkpoints the bookmark per event (`nextEventToSync` after each
+`onEvent`); this client commits it per batch, which is why batch size is a progress
+and durability knob (see "Batch size" below).
+
+The ring reports `bytes_left` in the `0x11` (legacy) or `0x2f`/`0x42` (extended)
+confirmation packet; loop until it reaches 0. Ring 5 concatenates multiple
+`tag|len|payload` event frames into one BLE notification on legacy sync, and on the
+extended path answers `ExtGetEvent` with a summary (`sub-op 0x42`) plus the events in
+a length-prefixed bundle (`sub-op 0x43`). The parser must walk the whole notification
+or bundle. If the summary's result byte says the extended request is unsupported
+(`0x00`), the client switches the rest of *that drain* to plain `GetEvent`; the next
+connection probes extended again.
 `sleepAnalysisProgress` is surfaced as progress only, not a block.
 
-Four places where `oura-link` deliberately deviates from the app's literal
+Places where `oura-link` deliberately deviates from the app's literal
 behavior:
 
 - **No ack-fetch.** The app's `GetEvent(cursor, max_events=0)` after a
@@ -98,8 +108,11 @@ behavior:
 - **Batch termination.** The summary packet is the ring's explicit batch
   terminator, so the client returns from a request the moment it (or a
   command's known single response) arrives, instead of waiting out a quiet
-  window after the last frame. The quiet window (1.5 s) remains only as the
-  fallback for errors/dead links. A batch that ends *without* a summary is a
+  window after the last frame. The quiet window is only the fallback, and for
+  event-batch requests `request_batch` deliberately widens it to
+  `min(4 x quiet, DRAIN_QUIET)` — 6 s at the 1.5 s default — because a ring can
+  legitimately pause mid-batch (bundling, flash reads) and a short window would
+  report that as a dead link. A batch that ends *without* a summary is a
   hard error (link lost mid-batch), never treated as "drained".
 - **Replayed tail.** Horizon 3.4.3 answers a cursor past its newest event with
   its last few events again instead of an empty batch. Events older than the

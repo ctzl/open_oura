@@ -123,7 +123,8 @@ fully reconstructable is the wire protocol to **replay an official, vendor-encry
 image** (e.g. re-flash stock firmware) - not to mint a new one.
 
 These opcodes are catalogued as danger-gated in `tools/oura_protocol.py`
-(`start_fw_update`, `dfu_reset`, `dfu_start`, `dfu_block`, `dfu_activate`) and are
+(`start_fw_update`, `dfu_reset`, and the zeroed-metadata `dfu_start_zero`,
+`dfu_block_zero`, `dfu_activate_zero`) and are
 never sent during normal use.
 
 ## Downloading firmware from the cloud (reconstructed, working)
@@ -142,8 +143,10 @@ With a mobile session token, the OTA download is fully working:
 3. Download the signed URL; verify md5/sha256.
 
 Hardware-code -> codename (`GetProductInfoKt.fromId`), and codename -> ring:
-- `BLB_` -> `gen2x` = Ring 3 (Horizon), latest **3.4.3**
-- `ORE_`/`JAD_` -> `oreo` (GEN4) = Ring 4, latest **2.11.0**
+- `BLB_` -> `gen2x` = Ring 3 (Horizon), latest offered **3.4.3**
+- `ORE_`/`JAD_` -> `oreo` (GEN4) = Ring 4, latest offered **2.11.0** - that is
+  this endpoint's ceiling, *below* the 2.12.x our own Ring 4s run (see
+  `docs/ring-management.md`), so it is not the product's newest image
 - `COR_` -> `cooper` = Ring 5, on **2.1.3**
 - others: `GPS_M`->gen2m, `KTH_`->gen4k, `BEN_/BEM_`->bentley, `AST_`->aston,
   `PRC_`->nomad, `NMC_`->nomad2 (Nomad* = charger accessories).

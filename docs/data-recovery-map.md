@@ -52,10 +52,22 @@ rows, so downstream storage and body decoding are shared.
 | `0x46`/`0x69`/`0x75` | temp / temp_period / sleep_temp | skin temperature (float C) |
 | `0x47`/`0x6b` | motion / motion_period | accelerometer averages, intensity, orientation |
 | `0x72` | sleep_acm_period | accel MAD statistics during sleep |
-| `0x64`/`0x68`/`0x81` | raw_ppg / raw_ppg_data / cva_raw_ppg | raw PPG ADC samples |
+| `0x80` | green_ibi_quality | green-LED IBI + quality per beat - the daytime-HR source on Ring 5, and the largest HR stream we capture |
+| `0x8b` | spo2_r_pi | SpO2 R-ratio + perfusion index per sample - the SpO2 source on Ring 5; the % is derived locally ([`spo2-calibration.md`](spo2-calibration.md)) |
+| `0x7e`/`0x7f` | real_step_event_feature_1/2 | paired bit-packed gait features (see the note below) |
+| `0x64`/`0x67`/`0x68`/`0x81` | raw_ppg / raw_ppg_summary / raw_ppg_data / cva_raw_ppg | raw PPG ADC samples |
 | `0x6f`/`0x70`/`0x77` | spo2 / spo2_smoothed / spo2_dc | SpO2 % + raw optical DC |
 | `0x5d` | hrv | 5-min avg RMSSD + avg HR |
 | `0x62` | on_demand_meas | spot HR/HRV/breath/temp |
+
+Decode status, honestly: the IBI/amplitude, `0x80`, `0x8b`, temperature, motion,
+sleep-ACM, HRV, SpO2-R-ratio and `0x81` (CVA raw PPG) bodies are decoded into typed
+samples here. The other raw-PPG variants (`0x64`/`0x67`/`0x68`) have no decoder here —
+and never appeared in a normal sync, since full-rate sampling is the opt-in RData /
+research-mode path. `ehr_trace_event` (`0x73`, the exercise-HR trace that feature cap
+`0x03` turns on) *is* in our captures in volume and still has no decoder. Anything
+without a decoder stays stored **raw and lossless**, and `oura redecode` backfills it
+the moment one lands. Per-tag table: [`crates/README.md`](../crates/README.md).
 
 **Ring-computed summary events** (firmware does analysis on-device):
 
@@ -63,22 +75,35 @@ rows, so downstream storage and body decoding are shared.
 | --- | --- | --- |
 | `0x49`/`0x4c`/`0x4f`/`0x58` | sleep_summary_1..4 | bedtime, stage durations, lowest HR, contributors |
 | `0x4b`/`0x4e`/`0x5a` | sleep_phase_* | hypnogram: enum {DEEP,LIGHT,REM,AWAKE} |
-| `0x50`/`0x51`/`0x52` | activity_information/summary | 13 MET-level bins + step counts |
+| `0x50`/`0x51`/`0x52` | activity_information/summary | state byte + one MET level per byte (13 in a full event) |
 | `0x45`/`0x53` | state_change / wear | finger/wear state machine |
 
 So **sleep staging and activity MET-binning happen on the ring**, not the cloud.
+(`docs/algorithms/` documents how those on-device stages chain into the DSA/stress
+scores we reproduce.) The `0x51`/`0x52` activity summaries follow the app's schema but
+never appeared in our captures, and per-step counts are **not** in `0x50` either - they
+come from the paired `real_step_event_feature_1/2` (`0x7e`/`0x7f`) gait-feature stream
+plus the `steps_motion_decoder` model (`tools/run_activity_model.py`), which is what
+step reconstruction actually uses.
 
 ### B. Live / realtime (UI-driven only)
 
 - **Live HR**: `SetFeatureMode(CAP_DAYTIME_HR, CONNECTED_LIVE)` -> ring pushes IBI
-  notifications (tag `0x2f`, sub-tag `40`) -> app computes `BPM = 60000 / IBI_ms`,
-  shown only when IBI validity == VALID. Stop with mode `AUTOMATIC`.
+  notifications (tag `0x2f`, sub-tag `0x28` = 40 decimal) -> app computes
+  `BPM = 60000 / IBI_ms`, shown only when the 4-bit IBI validity nibble says VALID.
+  The IBI is a 12-bit field at the end of the frame (`oura-link`'s
+  `parse_live_hr_frame` also treats an implausible value as no-signal, accepting
+  300-2000 ms). Stop with mode `AUTOMATIC`.
 - **Feature latest values** (poll): `GetFeatureLatestValues` (tag `0x2f` ext `0x24`)
   for `CAP_DAYTIME_HR` (last IBI), `CAP_EXERCISE_HR` (direct bpm), `CAP_SPO2`
   (SpO2% + bpm), `CAP_CHARGING_CONTROL`.
 - **Realtime measurements** (tag `0x06`): only ACM (accelerometer, bit `0x20`) and
   ON_DEMAND (`0x200`) actually stream. There is no HR bit here -- which is why
-  enabling tag `0x06` modes ACKs but never streams HR.
+  enabling tag `0x06` modes ACKs but never streams HR. ON_DEMAND is *not* how the app
+  gets its spot measurements: it subscribes category `0x0200` (`0x24 0x2b 0x20 00`) and
+  reads the result back as history events. `oura sync/latest` keeps the real bit
+  opt-in (`--realtime`) because it costs battery, and streams it **beside** history
+  (it is never turned off again, so a later plain sync may see `0x06` frames).
 
 ### C. RData bulk raw download (opt-in research path)
 
@@ -102,7 +127,7 @@ result.
 | Sleep hypnogram (staging) | SleepNet PyTorch (`sleepnet_*`, `sleepstaging_*`, BDI) | `*.pt.enc` asset packs; ring also stages in firmware |
 | Daytime / cumulative stress | PyTorch (`stress_daytime_sensing_1_1_0`, `cumulative_stress_1_2_2`) | `*.pt.enc`, not `isCloudOnly`; `TimeseriesDbDaytimeStress` |
 | Resilience level | PyTorch (`stress_resilience_2_2_1`) | `*.pt.enc`; `DbDailyLongTermResilience` |
-| Cardiovascular age / PWV | PyTorch (`cva_2_1_0`, `cva_calibrator`) | `*.pt.enc`; see [`cva-cardiovascular-age.md`](cva-cardiovascular-age.md) |
+| Cardiovascular age / PWV | PyTorch (`cva_1_*` raw-PPG graph + `cva_calibrator_1_3_0`) | `*.pt.enc`; the raw PPG it needs arrives as `cva_raw_ppg_data` (`0x81`) with `cva_ppg` (`0x0d`) on, at **50 Hz** — the current APK's `cva_2_1_5` is the from-embeddings variant we cannot feed. See [`cva-cardiovascular-age.md`](cva-cardiovascular-age.md) |
 | **Workout auto-detection** ("confirm activity") | **Cloud ML** (the one real exception) | `POST /api/activity-tagging/v2` -> `activity_id` + `confidence` |
 
 So the only genuinely cloud-originated value is **workout auto-classification**.
@@ -110,9 +135,13 @@ Note "on-device" still has practical gates for an *independent* client (below).
 
 ## Bottom line for an independent client
 
-Recoverable from the ring without Oura's cloud: raw PPG/accel/gyro/temp, live HR
-(IBI->BPM), SpO2, IBI/HRV, on-device sleep stages, MET levels + steps, battery,
-device info. The 0-100 scores and stress/resilience/CVA are **not cloud-only** —
+Recoverable from the ring without Oura's cloud: raw PPG (the CVA `0x81` stream; the
+`0x64`/`0x67`/`0x68` variants are protocol-defined but neither captured nor decoded
+yet), accel and gyro via RData, skin temp, live HR (IBI→BPM), SpO2 as the raw
+R-ratio/perfusion stream (converted with Oura's calibration), IBI/HRV, on-device sleep
+stages, per-minute MET levels, the real_step gait features steps are reconstructed
+from, battery, device info. The 0-100 scores and stress/resilience/CVA are **not
+cloud-only** —
 they are produced by `ecore` + the decrypted PyTorch models, which we have. What
 still blocks a bit-exact reproduction is **inputs and constants**, not network:
 

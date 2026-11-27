@@ -53,13 +53,17 @@ The STATE query (subtag 5) reply uses a *different* enum
 
 ## The safe harness we built
 
-Two diagnostic CLI actions on `oura rdata` (auth-gated; both **always** tear down
-with `stop` + `clear`, even on error, and re-read state afterward):
+Diagnostic actions on `oura rdata` (auth-gated; the spike actions **always** tear
+down with `stop` + `clear`, even on error, and re-read state afterward):
 
+- `oura rdata state` / `stop` / `clear` — read the sampler state, tear it down.
 - `oura rdata probe` — sync time → arm ACM @ 50 Hz → record N s → read battery
   delta → drain pages (before stop, counting bytes/page size) → stop → clear.
 - `oura rdata sweep` — try several `configure` argument variants, checking after
   each whether the ring left the idle state; tears down between attempts.
+- `oura rdata recipe` / `unlock` — later probes of the same gate: replay the
+  app's exact configure recipe, and try enabling the raw-sampler capability
+  feature first. Both still come back gated (see the entitlement section).
 
 Starting RData remains intentionally absent from normal operation; these are
 spike tools only. Wire helpers: `OuraClient::rdata_configure` / `rdata_get_page`

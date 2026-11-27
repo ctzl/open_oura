@@ -293,7 +293,7 @@ During scanning, another nearby Oura device also appeared:
 The local probe defaults to a `Ring 5` name filter to avoid accidentally probing
 other nearby Oura devices.
 
-## Model asset decryption key (2026-11-05, rooted device, Oura 5.5.0)
+## Model asset decryption key (2026-11-05, rooted Android phone, Oura 5.5.0)
 
 The `assets/*.pt.enc` blobs in `split_oura_models.apk` are AES-256-GCM
 ciphertexts framed as `iv(12) || ct+tag` — verified: `AESGCM(key).decrypt(ct[:12],
@@ -310,11 +310,14 @@ Searched offline (full `adb pull` of `files/`, `cache/`, `shared_prefs/`,
   those encrypt the prefs file itself; their output prefixes do not match
   `40dd42467c`.
 - No decrypted `.pt` (PK magic) on disk; `no_backup/` holds only WorkManager
-  state. The key is either compiled into the base APK or hardware-Keystore
-  backed (the prefs keysets are MasterKey/Keystore-encrypted, so the model key
-  likely is too — it never appears in plaintext on disk).
+  state. At the time this was written the key's origin was open ("compiled into
+  the base APK or hardware-Keystore backed") — that guess is **wrong**: the key
+  is server-delivered, held in memory after login, and never on the phone in
+  plaintext. Settled in `docs/model-assets.md` §2.
 
-Capture path when the phone is back: `tools/frida/cipher_key_hook.js` hooks
+Capture path (this was later run — the key is in hand; procedure and pitfalls in
+`docs/model-assets.md`): `tools/capture_model_key.py` +
+`tools/frida/cipher_key_hook.js` hook
 `javax.crypto.Cipher.init(DECRYPT_MODE)` and prints any 32-byte key. Pair
 with the matching `frida-server` (17.26.0, staged at `tools/frida-server`):
 `adb root && adb push tools/frida-server /data/local/tmp/ && adb shell
@@ -322,5 +325,9 @@ with the matching `frida-server` (17.26.0, staged at `tools/frida-server`):
 tools/frida/cipher_key_hook.js`, then open the Oura day view to trigger a
 calculation (the app decrypts models during daily calculations).
 
-Note: the shipped APK asset is `cva_2_1_5.pt.enc`; `tools/run_cva_model.py`
-names `cva_2_1_0.pt` — pass the decrypted file explicitly.
+Note on the CVA asset name: this predates the current app set. In 5.5.0 the CVA
+assets are `cva_1_3_0.pt.enc` (raw PPG — what `tools/run_cva_model.py` runs; it
+resolves the newest `notes/models/cva_1_*.pt`, or takes an explicit path) and
+`cva_2_1_5.pt.enc` (consumes 128-dim **embeddings**, not raw PPG).
+`cva_2_1_0` is no longer shipped — never pin a model filename; the full inventory
+is in `docs/model-assets.md`.

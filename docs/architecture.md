@@ -20,26 +20,33 @@ crate owns one job and depends only "downward".
    INTERPRET    │ oura-analysis  ecore-ported algorithms:         │  (high level)
    (compute)    │                HRV, SpO2, baselines, sleep      │
                 │                summary, sleep/readiness/activity │
-                │                scores; SleepNet model wrapper    │
+                │                scores, metabolic (bmr/vo2max)    │
                 └───────────────┬───────────────────────────────┘
-                                │ daily metrics
+                                │ daily metrics (JSON) - consumed
+                                │ by the open_health app layer
                 ┌───────────────▼───────────────────────────────┐
    APPLY        │ oura-store   SQLite: raw events (lossless),     │
-                │              readings, daily metrics, cursor    │
+                │              readings, ring registry, cursor    │
                 └────────────────────────────────────────────────┘
 
    oura-cli  orchestrates protocol/debug flows: fetch → store(raw) → decode
+             (it links protocol+link+store only; it does not link oura-analysis)
 ```
 
 ## Crates and what goes where
 
 | Crate | Layer | Owns | Depends on | I/O? |
-| --- | --- | --- | --- |
+| --- | --- | --- | --- | --- |
 | `oura-protocol` | interpret (decode) | packet framing, request builders, app-auth AES, `device` parsers, `events` decoders + typed sample/event structs | - | none (pure) |
-| `oura-link` | fetch | `Transport` trait, `btleplug` `BleTransport`, `OuraClient` (firmware/battery/auth/sync/live/features/rdata) | oura-protocol | BLE, async |
-| `oura-analysis` | interpret (compute) | ecore-derived metric algorithms; daily-metric structs; `sleepnet` model wrapper (feature-gated) | oura-protocol | none (pure compute) |
-| `oura-store` | apply | SQLite schema + read/write, sync cursor, `redecode` | oura-protocol | SQLite |
-| `oura-cli` | wiring | protocol/debug command dispatch | all of the above | BLE, SQLite |
+| `oura-link` | fetch | `Transport` trait, `btleplug` `BleTransport`, `OuraClient` (firmware/battery/auth/sync/live/features/rdata) | oura-protocol | BLE, async (the btleplug backend sits behind the default `ble` feature; the `Transport` trait is the seam a non-btleplug backend plugs into) |
+| `oura-analysis` | interpret (compute) | ecore-derived metric algorithms (`ported::{hrv, spo2, baseline, sleep, sleep_debt, temperature, metabolic}`), daily-metric structs | oura-protocol | none (pure compute) |
+| `oura-store` | apply | SQLite schema + read/write (`events`, `readings`, `device`, `sync_state`, `rings`), sync cursor, ring registry, `redecode` | oura-protocol | SQLite |
+| `oura-cli` | wiring | protocol/debug command dispatch | oura-protocol, oura-link, oura-store | BLE, SQLite |
+
+`oura-analysis` has no consumer inside this workspace: the crates that call it
+(`oura-core`, `oura-summary`, `oura-ffi`) live in
+[`open_health`](https://github.com/Th0rgal/open_health) and link it from git or a
+sibling path. Keep it free of BLE/SQLite so that stays true.
 
 **Where to add things**
 - A new **wire decoder** (new event body) → `oura-protocol::events::decode_body`
@@ -63,9 +70,17 @@ infallible (return `Option`). `oura-cli` collapses everything to `anyhow`.
 
 1. `oura-link` connects, authenticates, and drains history events (raw frames).
 2. `oura-protocol` decodes each event body into typed samples (or leaves it raw).
-3. `oura-store` persists raw events + a per-device cursor (idempotent, incremental).
-4. `oura-analysis` turns stored samples into daily metrics (HRV, scores, …).
-5. `oura-store` persists the metrics; `oura-cli`/UIs read them back.
+3. `oura-store` commits each batch's raw events **and** its advanced cursor in one
+   transaction (`commit_batch`; the bookmark is `cursor`/`set_cursor`), so an
+   interrupted sync resumes instead of restarting. `oura-cli` stops here.
+4. The metric tier runs in the consumers: `oura-core`/`oura-summary`/`oura-ffi` in
+   open_health read the stored events and call `oura-analysis` for the ecore-ported
+   metrics (HRV, scores, …); open_health's Rust model runners wrap the PyTorch models
+   there, and this repo's `tools/run_*.py` do the same offline.
+5. Those derived summaries are cached next to the database as JSON sidecars
+   (`summary_cache.<serial>.json`, written by the open_health dashboard), **not**
+   written into `oura-store` - it carries no metrics table. Re-running step 4 is
+   cheap and deterministic, so the cache is disposable.
 
 ## Maintaining algorithm docs
 

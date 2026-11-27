@@ -114,7 +114,7 @@ to us. See the feature→event table above.
 | --- | --- |
 | real_steps, exercise_hr, cva_ppg, experimental | **SUCCESS** (now AUTOMATIC) |
 | research_data (0x01) | rejected `0x02` NOT_AVAILABLE |
-| raw_data (0x12) | SetFeatureMode says SUCCESS, **but RData CONFIGURE still `INVALID_SUBTAG`** → sampler stays entitlement-locked; the mode change is a no-op. Reset to OFF. |
+| raw_data (0x12) | SetFeatureMode says SUCCESS, **but RData CONFIGURE still `INVALID_SUBTAG`** → sampler stays entitlement-locked; the mode change is a no-op. Reset to OFF. (An earlier `oura rdata unlock` run recorded `NOT_SUPPORTED` for the *same* feature with mode `REQUESTED` — `docs/rdata-capacity-probe.md`. The two runs disagree on the reply; both are kept as observed rather than reconciled.) |
 | atlas (0x15), ambient (0x10) | rejected `0x01` NOT_SUPPORTED |
 
 So the full consumer + experimental set is now on; the research/raw entitlements
@@ -128,13 +128,19 @@ Key files: `…/data/device/ring/b0.smali` (`r()` enable sequence), `f2.java`
 
 ## Commands
 
-- `oura feature-status` — read the real on-ring mode of the data features.
+- `oura feature-status` — read the real on-ring mode of the data features (needs
+  `--key-file`; it prints the seven features the CLI knows: `daytime_hr`,
+  `exercise_hr`, `spo2`, `resting_hr`, `real_steps`, `experimental`, `cva_ppg`).
 - `oura feature-mode <feature> --mode <off|automatic|requested|connected_live>` —
   set a feature's mode (consumer-feature enable path; needs `--key-file`).
-  Accepts names (`real_steps`, `exercise_hr`, `daytime_hr`, `resting_hr`,
-  `cva_ppg`, …) or a raw `0xNN` id.
-- `oura subscribe <feature> --mode <…>` — SetFeatureSubscription (subscribe to a
-  feature's data events; distinct from enabling its mode).
+  Accepts the names the CLI knows (`real_steps` 0x0b, `daytime_hr` 0x02,
+  `exercise_hr` 0x03, `spo2` 0x04, `resting_hr` 0x08, `cva_ppg` 0x0d,
+  `ambient` 0x10) or a raw `0xNN` id.
+- `oura subscribe <capability> --mode <off|state|latest|data>` —
+  SetFeatureSubscription (subscribe to a feature's *state/latest/data* reporting;
+  distinct from enabling its mode; also needs `--key-file`). The names it accepts
+  are capabilities only: `real_steps`, `atlas`, `ambient`, `raw_data`,
+  `research_data`.
 
 After enabling a feature: wear the ring, let it run, then `oura sync` to pull the
 new events.

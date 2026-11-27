@@ -92,12 +92,15 @@ Path to exact: compute those two from the **ring's own movement + hypnogram**
 (`sleep_acm_period` / `motion` events + SleepNet staging), which are finer-grained
 than the export aggregates — a follow-on that uses ring data, not this CSV.
 
-## Live scoring from ring data — `oura sleep-score`
+## Live scoring from ring data — `tools/score_sleep.py`
 
-`tools/score_sleep.py` (and the `oura sleep-score` CLI command) compute a night's
-Sleep Score live, no cloud:
+`tools/score_sleep.py` computes a night's Sleep Score live, no cloud (the
+`oura sleep-score` CLI wrapper around it lives in the sibling `open_health` repo):
 
-1. SleepNet (`run_sleep_model.py`) → hypnogram → total-sleep / efficiency / REM /
+1. SleepNet (`run_sleep_model.py`, decrypted `sleepnet_moonstone_1_2_0` - our
+   stand-in for Oura's own stager, since `sleepstaging_2_6_0` won't load in this
+   repo's torch runtime; the official NSSA pipeline is reproduced in the sibling
+   `open_health` repo) → hypnogram → total-sleep / efficiency / REM /
    deep durations + sleep latency (first sustained-sleep epoch).
 2. `bedtime_period` history → real-clock sleep midpoint (from the hypnogram's
    local times) + 7-day regularity (a deciseconds delta, phase-independent).
@@ -106,10 +109,11 @@ Sleep Score live, no cloud:
 
 Restfulness uses only ring-derivable drivers (awake fraction + efficiency); its
 movement micro-inputs aren't reproducible from the export's units and add little
-once awake-fraction is in. Example (latest night in `oura.db`): 471 min asleep,
-91% efficiency → **Sleep Score 82** (Total 83 · Restful 73 · Eff 96 · REM 97 ·
-Deep 40 · Latency 92 · Timing 99). Calibration CSV auto-found at
-`~/Desktop/oura_*trends.csv` or passed with `--csv`.
+once awake-fraction is in. Example: ~8 h asleep,
+~90% efficiency → each contributor curve is evaluated on those inputs and blended by
+the weights above. Calibration is one-time: `tools/calibrate_scores.py --csv
+local/trends.csv` writes `local/score_params.json`, which the scorer loads (another
+params file with `--params`).
 
 ## Readiness & Activity end-to-end (`tools/fit_scores_all.py`)
 
@@ -149,7 +153,8 @@ wall that blocks live Readiness/Activity until weeks of local history accrue.
 
 ## Live scoring from the ring
 
-`oura sleep-score` computes Sleep live today. `oura readiness-score` computes
+`tools/score_sleep.py` computes Sleep for the latest night in the DB.
+`tools/score_readiness.py` computes
 Readiness live from a per-day summary + rolling baselines accrued nightly — with the
 baseline-relative contributors flagged "provisional" until ~14 days of history mature.
 The substrate (daily summaries, baselines, Recovery Index, persisted calibration) is

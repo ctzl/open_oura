@@ -1,7 +1,17 @@
 # SleepNet (sleep staging model)
 
+> **Not the app's stager.** The stages Oura shows come from its **NSSA** model
+> (`sleepstaging_2_6_0`) - SleepNet (`sleepnet_moonstone_*`, `sleepnet_bdi_*`) is a
+> separate family that feeds apnea/SpO2/BDI. This repo runs the decrypted moonstone
+> model as an offline stand-in for staging (`tools/run_sleep_model.py`); `sleepstaging_2_6_0`
+> needs the native `oura_ops` custom op, and the official pipeline is reproduced in the
+> sibling `open_health` repo (`tools/nssa_stager.py`, `crates/nssa-plumbing`). The
+> day-to-day key/asset procedure lives in [`docs/model-assets.md`](../model-assets.md);
+> the notes below document the original decryption work.
+
 The sleep **hypnogram** (per-30s DEEP/LIGHT/REM/AWAKE) is produced on the phone by
-a PyTorch model - *not* by ecore (which only computes staging features and
+a PyTorch stager (Oura's NSSA `sleepstaging_2_6_0`) - *not* by ecore (which only
+computes staging features and
 everything downstream of the stage array). The models ship encrypted in the APK:
 
 - `oura_models.apk/assets/sleepstaging_2_6_0.pt.enc` (114 KB - the stager)
@@ -60,7 +70,7 @@ JCE/Tink, so the 32-byte key passes through `Cipher.init(DECRYPT_MODE, key)` and
 `key.getEncoded()` reads it directly. (Native EVP/BoringSSL hooks find nothing -
 the model path never goes through the global libcrypto exports we can see.)
 
-**Update (2026-11-06, rooted device, Oura 5.5.0):** the Java-crypto path is gone in
+**Update (2026-11-06, rooted Android phone, Oura 5.5.0):** the Java-crypto path is gone in
 this app version - `cipher_key_hook.js` prints `DONE 0 keys`. The key now passes
 through the app's **statically-linked BoringSSL**, so hook the native
 `EVP_*`/`AEAD_CTX_*` entry points instead: `tools/frida/module_scan_key_hook.js`

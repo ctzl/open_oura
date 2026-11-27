@@ -181,7 +181,8 @@ On-finger realtime/listener follow-up:
 - After `SetAuthKey`, the advertised name changed to generic `Oura Ring Gen3`.
 - Capabilities response reports two pages; both page 0 and page 1 were captured.
 - Product info uses both legacy and newer offsets. The primary hardware ID is
-  `BLB_03`; serial is `XXXXXXXXXXXXXX` (see `local/device-identifiers.md`).
+  `BLB_03`; serial is `XXXXXXXXXXXXXX` (the synthetic
+  identity table is in `docs/ring-management.md`).
 - `0x01` and `0x02` still produce no response, matching ringverse.
 - The local runner decodes upstream enum names for auth results, feature
   mode/state/subscription, feature set/latest results, DFU status, firmware
@@ -218,7 +219,7 @@ Authenticated event fetch returned event tags `0x41` and `0x43` before the
 | Packet family | Horizon status |
 | --- | --- |
 | `0x01`, `0x02` unknown | Tested after auth; no response. |
-| `0x03` RData | State, page 0, start-none-zero, and stop tested after auth. Clear shape is in the runner but was not run. **Start is blocked:** Ring 5 returns status `3` (idle) to every `configure` variant tried — with/without `sync_time`, start=now/0, ACM 2g/8g, ±Metadata channel — and never records (see `docs/rdata-capacity-probe.md`). Needs a precondition we haven't replicated. |
+| `0x03` RData | State, page 0, start-none-zero, and stop tested after auth. Clear shape is in the runner but was not run. **Start is blocked:** Ring 5 returns status `3` to every `configure` variant tried (`3` = `INVALID_SUBTAG` in the app's `RDataStatusCode`, not "idle" - see the status table in `docs/rdata-capacity-probe.md`) - with/without `sync_time`, start=now/0, ACM 2g/8g, ±Metadata channel - and never records (see `docs/rdata-capacity-probe.md`). Needs a precondition we haven't replicated. |
 | `0x06` realtime measurements | Off and six enable/guess payloads tested. `01000000` ACKed success but did not stream samples; other guesses returned status `2`. |
 | `0x08` firmware | Tested, success. |
 | `0x0a` self test | Written after auth; no notification observed in 1.5s. |

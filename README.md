@@ -16,7 +16,16 @@ packet framing, and authentication flow.
 Straight from the ring, with no Oura account: device info, battery, live heart rate
 (IBI to BPM), latest HR / SpO2, and the full history-event stream. That stream
 carries raw PPG/IBI/temperature/motion/SpO2 samples plus the ring's **on-device**
-sleep stages, activity MET levels, and HRV.
+sleep stages, activity MET levels, steps, and HRV. On Ring 5 the HR stream arrives as
+`green_ibi_quality` (`0x80`) and SpO2 as the raw `spo2_r_pi` (`0x8b`) R-ratio stream;
+steps arrive as paired `real_step` events (`0x7e`/`0x7f`), and the CVA raw PPG stream
+(`0x81`) is what feeds the cardiovascular-age model.
+
+Every event body is stored **raw and lossless**, and per-tag decode status lives in
+[`crates/README.md`](crates/README.md). What has no decoder yet: the
+`0x64`/`0x67`/`0x68` raw-PPG variants (full-rate sampling is the opt-in RData /
+research-mode path) and `ehr_trace_event` (`0x73`, the exercise-HR trace) —
+`oura redecode` backfills stored events the moment a decoder lands.
 
 The ring itself does **not** emit the 0-100 Readiness / Sleep / Activity / Stress
 scores. But those are **not** computed in
@@ -39,8 +48,13 @@ offline. The one genuine cloud-only step is **workout auto-classification**
   `oura-link` fetch, `oura-analysis` metrics, `oura-store` SQLite, `oura-cli`).
   Start here: [`crates/README.md`](crates/README.md) and
   [`docs/architecture.md`](docs/architecture.md).
-- **`tools/`**: Python research bench for protocol exploration (`oura_protocol.py`,
-  `oura_realtime_listener.py`).
+- **`tools/`**: Python research bench — protocol exploration (`oura_protocol.py`,
+  `oura_realtime_listener.py`), key/asset extraction (`android_oura_key_extract.py`,
+  `decrypt_models.py`), score calibration (`calibrate_scores.py`), and the local
+  model runners (`run_cva_model.py`, `run_activity_model.py`, `run_sleep_model.py`,
+  `run_stress_model.py`, `run_stress_events.py`, `run_spo2.py`). The Rust/dashboard
+  runners around the same models live in open_health
+  ([`docs/model-runners.md`](https://github.com/Th0rgal/open_health/blob/main/docs/model-runners.md)).
 - **`docs/`**: protocol and reverse-engineering reference (index below).
 - **`reverse/`, `captures/`**: local-only, gitignored (decompiled app, raw captures).
 
@@ -53,10 +67,10 @@ cargo build --release
 ```
 
 See [`crates/README.md`](crates/README.md) for all commands (`scan`, `pair`,
-`factory-reset`, `info`, `sync`, `latest`, `live-hr`, `accel`, `features`,
-`rdata`, `events`, `redecode`, `sleep-analyze`, `subscribe`, `feature-mode`,
-and `feature-status`) and the auth-key details. Destructive commands (`factory-reset`)
-require `--yes`.
+`verify-keys`, `factory-reset`, `info`, `sync`, `latest`, `live-hr`, `accel`,
+`features`, `feature-status`, `feature-mode`, `subscribe`, `rdata`, `events`,
+`redecode`, `sleep-analyze`, `rings`, `ring-name`) and the auth-key details.
+Destructive commands (`factory-reset`) require `--yes`.
 
 ## Research bench (Python)
 
@@ -104,13 +118,30 @@ State-changing and destructive commands are hidden behind `--include-state` and
 - [`docs/native-decoder.md`](docs/native-decoder.md): porting event-body decoders
   from the native `libringeventparser.so` (how the byte layouts were recovered with
   Ghidra).
+- [`docs/model-assets.md`](docs/model-assets.md): how the encrypted on-device models
+  are fetched and decrypted, and an inventory of what each one takes/outputs (the
+  model inventory behind [`docs/model-runners.md`](https://github.com/Th0rgal/open_health/blob/main/docs/model-runners.md) in open_health).
+- [`docs/rdata-capacity-probe.md`](docs/rdata-capacity-probe.md): the RData (`0x03`)
+  bulk-sampler spike — recording time, data rate and battery cost measured on a ring.
+- [`docs/ring-management.md`](docs/ring-management.md): design + shipped status for
+  multi-ring support across the two repos (per-serial storage, the `rings` registry,
+  `oura rings` / `oura ring-name`).
+- [`docs/original-heuristics.md`](docs/original-heuristics.md): note on the retired
+  in-repo activity-session heuristic and why activity detection moved to open_health.
 
 ## Safety and secrets
 
-- Prefer passive, read-only requests. reset / DFU / factory-reset / flight-mode are
-  gated behind explicit flags; do not send them during normal use.
-- App-gated operations need the ring's 16-byte auth key (re-sent each connection).
-  Captures and keys are gitignored. Never commit a key.
+- Prefer passive, read-only requests. The only destructive device-management command
+  the CLI sends is `factory-reset` (`0x1a`), and it refuses to run without `--yes`.
+  RData (`0x03`) writes a persistent sampling session to the ring's flash, so
+  `oura rdata` only exposes reads and teardown (`state`/`stop`/`clear`) plus the
+  self-terminating diagnostics (`probe`/`sweep`/`recipe`/`unlock`) — never an
+  open-ended start. The DFU/OTA opcodes
+  ([`docs/firmware-update.md`](docs/firmware-update.md)) are documented but not sent
+  by this client.
+- App-gated operations need the ring's 16-byte auth key. The key itself never goes
+  over the air: each connection proves it by encrypting a fresh ring nonce
+  (AES-128/ECB/PKCS7). Captures and keys are gitignored. Never commit a key.
 
 ## License
 

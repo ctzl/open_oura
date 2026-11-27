@@ -4,11 +4,17 @@ Oura computes its daily metrics **on the phone**, in the native `ecore` engine
 (`libappecore.so`) - not in the cloud (the cloud is storage/sync). The one
 exception is the **sleep hypnogram**: ecore *consumes* a pre-computed 30-second
 stage array and only produces the staging *features*; the stager itself is the
-on-device **SleepNet** PyTorch model (encrypted `*.pt.enc` in `oura_models.apk`)
-and/or the ring firmware. Everything *downstream of staging* is deterministic and
+on-device **NSSA** PyTorch model (`sleepstaging_2_6_0`, encrypted `*.pt.enc` in
+`oura_models.apk`) and/or the ring firmware — **SleepNet** (`sleepnet_moonstone_*`,
+`sleepnet_bdi_*`) is a separate model that feeds apnea/SpO2, not the app's stages.
+Everything *downstream of staging* is deterministic and
 portable.
 
-This directory documents each metric we port into `oura-analysis`. Source
+This directory documents each metric we port into `oura-analysis`, which lives in
+this repo; the app layer built on top of those ports — `crates/oura-models`,
+`oura-summary`, `nssa-plumbing`, `ibi-correct`, the dashboard — lives in the
+sibling `open_health` repo (`github.com/Th0rgal/open_health`), and some rows
+below cite it as such. Source
 addresses refer to functions in the decompiled `libappecore.so` (see
 `native-decoder.md` for the Ghidra method). Per-metric detail files are added as
 each is ported; this index is the status table.
@@ -17,26 +23,26 @@ each is ported; this index is the status table.
 > a decrypted PyTorch model (`tools/run_*.py`), those `.pt` files are Oura's
 > proprietary IP and are **not committed** (gitignored under `notes/models/`) —
 > you supply your own locally-decrypted copies. See
-> [`docs/model-runners.md`](../model-runners.md).
+> [`docs/model-assets.md`](../model-assets.md).
 
 ## Status
 
 | Metric | ecore source | Rust impl | Status |
 | --- | --- | --- | --- |
-| HRV (RMSSD) | `hrv @ 0x1e7984` (`sqrt(mean(diff(ibi)^2))`) | `oura-analysis::hrv` | ✅ ported + tested; validated on overnight IBI (night-scale RMSSD agreement) |
+| HRV (RMSSD) | `hrv @ 0x1e7984` (`sqrt(mean(diff(ibi)^2))`) | `oura-analysis::hrv` | ✅ ported + tested; validated against real overnight IBI |
 | SpO2 (simple) | `spo2_simple_calculate @ 0x22ad50` (`a+b·R+c·R²`, clamp 0–120) | `oura-analysis::spo2` | ✅ ported + tested; needs per-device {a,b,c} |
 | Personal baseline | `baseline_update_lt_mean_and_dev @ 0x1dad04` (asymmetric EMA, anneals by age; int16 ×8) | `oura-analysis::baseline` | ✅ ported + tested (EMA; per-metric clamp tables unresolved) |
 | Nightly temperature + baseline | `nightly_temperature_calculate @ 0x203520`, `baseline_calculate_temperature_baseline @ 0x1db4d0` (7-sample median → 30-min window) | `oura-analysis::temperature` | ✅ ported + tested |
-| Breathing rate | `breathing_rate_calculate_averages @ 0x27342c` (IBI→RR @4 Hz→12-tap IIR) | - | ◐ IIR coefficients recovered; 4 Hz resample kernel unresolved - deferred |
+| Breathing rate | `breathing_rate_calculate_averages @ 0x27342c` (IBI→RR @4 Hz→12-tap IIR) | - | ◐ IIR coefficients recovered; 4 Hz resample kernel unresolved - deferred in this repo. It was implemented later in the sibling `open_health` repo (`tools/respiratory_rate.py`, `FS = 4.0`, 0.15–0.40 Hz band; Rust port `crates/nssa-plumbing/src/breath.rs`) |
 | Sleep durations / efficiency / latency | `calculate_sleep_score_numerical @ 0x1f4444` (decodes 30 s nibble stages) | `oura-analysis::sleep` | ✅ decode+summary ported (aggregation reconstructed) |
-| Sleep score + contributors | `ecore_sleep_score_calculate @ 0x1f5c20`; limits `…_init_limits_v2 @ 0x1f5b20` (from age byte) | - | ◐ limits + sleep_timing recovered; contributor mapper `FUN_001f5e64` not in export - needs re-decompile |
+| Sleep score + contributors | `ecore_sleep_score_calculate @ 0x1f5c20`; limits `…_init_limits_v2 @ 0x1f5b20` (from age byte) | `tools/score_sleep.py` (the `oura sleep-score` CLI wrapper and `oura-summary::sleep_score`, a separate published-science score, live in the sibling `open_health` repo) | ✅ shipped live: limits + sleep_timing recovered, contributor curves and combiner weights fitted by `tools/calibrate_scores.py`; contributor mapper `FUN_001f5e64` still not in the export, so a bit-exact match vs ecore stays open |
 | Sleep debt | `sleep_debt_calculate @ 0x215658` | `oura-analysis::sleep_debt` | ✅ ported + tested |
-| Readiness score + contributors | `readiness_calculate @ 0x20897c`, `recovery_legacy_run @ 0x20b258` | - | ◐ legacy contributor formulas recovered; weight tables `0x17bff8`/`0x17bfdc` + modern `FUN_002094e0` need .rodata dump + re-decompile |
+| Readiness score + contributors | `readiness_calculate @ 0x20897c`, `recovery_legacy_run @ 0x20b258` | `tools/score_readiness.py`, over the daily summaries built by `tools/build_daily.py` (the `oura readiness-score` CLI wrapper lives in the sibling `open_health` repo) | ✅ shipped live: legacy contributor formulas + weights calibrated by `tools/calibrate_scores.py` (no `.rodata` dump needed on this path); weight tables `0x17bff8`/`0x17bfdc` + modern `FUN_002094e0` still unresolved |
 | Rest/recovery mode | `rest_recovery_* @ 0x20bf38…` | - | ⏳ to port |
 | Activity score + contributors | `get_activity_score_raw @ 0x1d5788` (per-contributor pw-interp, Y=[0,25,95,100]); combiner `@ 0x1d781c` | - | ◐ contributor curves + X-tables recovered; final-combiner divisor ambiguous - needs careful re-read |
 | Activity targets / cals / MET | `actinfo_target_to_cal @ 0x1cd2c8`, `actinfo_update_5_min_classification @ 0x1cd640` | `oura-analysis::metabolic` | ◐ VO2max/BMR/steps→m ported+tested; MET-class ordering + calorie/step regression best-effort |
 | Cycle prediction / tracking | `cycle_prediction_calculate @ 0x1e2864`, `cycle_tracking_calculate @ 0x1e4244` | - | ◐ day-type thresholds + 0.18–0.30 sine band recovered; fit_sin/sine_from_range unresolved - deferred |
-| **Sleep hypnogram (staging)** | SleepNet PyTorch model - not in ecore | `tools/run_sleep_model.py`, `tools/run_models.py bdi` | ✅ **decrypted + running**: we produce a DEEP/LIGHT/REM/WAKE hypnogram offline with the decrypted `sleepnet_moonstone_1_2_0` (and `sleepnet_bdi_0_4_0` for apnea). The model key was extracted, so decryption is no longer blocked. `sleepstaging_2_6_0` itself won't load (needs a custom op `oura_ops::oura_create_windows` our torch runtime lacks) — moonstone covers staging. See [model-runners.md](../model-runners.md) |
+| **Sleep hypnogram (staging)** | NSSA PyTorch model (`sleepstaging_2_6_0`) + native `oura_ops` from libalgos.so - not in ecore | `tools/run_sleep_model.py` (moonstone), `tools/run_models.py bdi` | ✅ **decrypted + running offline**: this repo produces a DEEP/LIGHT/REM/WAKE hypnogram with the decrypted `sleepnet_moonstone_1_2_0` (and `sleepnet_bdi_0_4_0` for apnea) as a stand-in for Oura's NSSA stager. The model key was extracted, so decryption is no longer blocked (see [`docs/model-assets.md`](../model-assets.md)). `sleepstaging_2_6_0` itself won't load here (needs a custom op `oura_ops::oura_create_windows` our torch runtime lacks) — moonstone covers staging. The official NSSA pipeline, including that op and the Rust input/grid half, is reproduced in the sibling `open_health` repo (`tools/nssa_stager.py`, `crates/nssa-plumbing`) |
 
 ## Device vs cloud (corrected)
 
@@ -51,7 +57,8 @@ host-supplied via `set_*` setters.
 debt, durations/efficiency, nightly temperature + baseline, HRV/RMSSD, resting-HR
 percentiles, breathing rate, simple SpO2, activity targets/calories/MET, cycle.
 
-**Not from ecore alone:** the **hypnogram** (needs the SleepNet model or the ring's
+**Not from ecore alone:** the **hypnogram** (needs the NSSA stager, our decrypted
+moonstone stand-in, or the ring's
 staging), **SpO2 OVI** (NaN stub) and **BDI/apnea** scoring (delegated), and the
 exact **algorithm-version + baseline-state history** required to match Oura
 bit-for-bit.
@@ -81,7 +88,8 @@ this artifact alone.
 durations, HRV, resting HR, temperature deviation, MET) and the user's trends
 export pairs those with Oura's contributor sub-scores and final scores. A linear
 fit reproduces the **Sleep Score at R²=0.999** (and Readiness/Activity close) - see
-`data-recovery-map.md`. So `oura-analysis::score` will fit weights from the trends
+`data-recovery-map.md`. So the calibration step (`tools/calibrate_scores.py` →
+`local/score_params.json`) fits weights from the trends
 CSV rather than porting the unreadable `.rodata`; the decompiled structure
 (contributor set, the piecewise shape, the weighted-sum-/100 combination) guides
 the model. Bit-exact reproduction would need a cleaner build's `.rodata` or
@@ -99,9 +107,12 @@ Restfulness + Timing). See [`score-weights.md`](score-weights.md).
 R²=0.06 — the gap is the baseline-relative / personalised-goal / multi-day-load
 contributors that need accumulated history, not missing logic.
 
-**Live from the ring:** `oura sleep-score` (today) and `oura readiness-score` —
+**Live from the ring:** `tools/score_sleep.py` (latest night in the DB) and
+`tools/score_readiness.py` —
 the latter accrues a per-day summary + rolling baselines nightly (`tools/build_daily.py`),
 including a from-scratch **Recovery Index** (overnight RHR-minimum→wake), and flags
-baseline-relative contributors provisional until ~14 days mature. Calibration is
+baseline-relative contributors provisional until ~14 days mature. The `oura sleep-score`
+/ `oura readiness-score` CLI wrappers around these two live in the sibling `open_health`
+repo. Calibration is
 persisted once to `local/score_params.json`. See
 [`daily-summaries-and-baselines.md`](daily-summaries-and-baselines.md).

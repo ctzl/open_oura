@@ -94,9 +94,12 @@ Common flags are global: `--name` (scan name filter, default `Oura`), `--address
 It reproduces everything obtainable from the ring itself: device info, battery,
 live heart rate (IBI → BPM), latest HR/SpO2, and the full history-event stream
 (raw PPG/IBI/temperature/motion/SpO2 samples, plus the ring's on-device sleep
-stages, activity MET levels and HRV). It does **not** compute the Oura cloud's
-0–100 Readiness / Sleep / Activity / Stress scores or workout auto-classification -
-those are server-side and out of scope by design (see `docs/data-recovery-map.md`).
+stages, activity MET levels and HRV). The 0–100 Readiness / Sleep / Activity
+scores are **not** computed by this CLI: they are produced on-device by the app
+(ecore heuristics + the shipped models), and the sibling `open_health` repo
+reconstructs that scoring offline from ring data (see its
+`docs/algorithms/score-weights.md`) rather than from a cloud API; some activity
+naming remains cloud-assisted (see `docs/data-recovery-map.md`).
 
 ## Event decoding status
 
