@@ -64,7 +64,7 @@ scope for a cloud-free client):
 ## Resolved: route 2 executed (key extracted via frida)
 
 The server-delivered model key **has been extracted** from a logged-in device
-(rooted device, Oura app 17.26.0) with frida hooking `javax.crypto.Cipher.init`
+(a rooted Android phone, Oura app 17.26.0) with frida hooking `javax.crypto.Cipher.init`
 (`tools/frida/cipher_key_hook.js`): the app decrypts the `.pt.enc` assets through
 JCE/Tink, so the 32-byte key passes through `Cipher.init(DECRYPT_MODE, key)` and
 `key.getEncoded()` reads it directly. (Native EVP/BoringSSL hooks find nothing -

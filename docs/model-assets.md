@@ -12,7 +12,7 @@ The app ships its TorchScript models as `assets/*.pt.enc` inside a **separate
 split APK** (`split_oura_models.apk`, ~58 MB, 33 assets) installed alongside
 the base app — not in `base.apk`, not downloaded at runtime. Split APKs live
 in the app's install dir next to `base.apk`; we pulled it off the phone with
-root adbd (rooted Android):
+root adbd on the rooted device:
 
 ```
 adb pull "/data/app/~~GA5s63-YaVV9e8ufM42O5A==/com.ouraring.oura-eheVKh7CyiR4z3OUKrQhQg==/split_oura_models.apk" \

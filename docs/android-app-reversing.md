@@ -135,7 +135,7 @@ during a fresh onboarding flow.
 
 On a rooted Android phone the official app database can be inspected directly.
 The Oura package may live in a secondary Android user/profile, not necessarily
-`/data/data`; on the local rooted device it was under Android user `10`:
+`/data/data`; on our local rooted phone it was under Android user `10`:
 
 ```bash
 adb devices -l
@@ -153,7 +153,7 @@ writes `captures/android/oura-android-auth.key`; otherwise it writes binary
 candidates to `captures/android/oura-android-auth-candidates.txt` for BLE
 nonce/auth verification.
 
-### Local rooted-device result, 2026-07-01
+### Local rooted-phone result, 2026-07-01
 
 The official app data was present at:
 
